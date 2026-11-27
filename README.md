@@ -30,9 +30,9 @@ Everything you see and hear in this game (the glowing bullets, particle explosio
 2. Install Pygame:
 
     ```bash
-python -m pip install pygame-ce
+    python -m pip install pygame-ce
 
 3. Run the game:
 
     ```bash
-python contra_2d.py
+    python contra_2d.py
