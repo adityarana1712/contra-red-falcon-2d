@@ -24,7 +24,7 @@ Everything you see and hear in this game (the glowing bullets, particle explosio
 ## How to Run
 1. Clone the repo:
    ```bash
-   git clone [https://github.com/YOUR_USERNAME/contra-red-falcon-2d.git](https://github.com/YOUR_USERNAME/contra-red-falcon-2d.git)
+   git clone [https://github.com/adityarana1712/contra-red-falcon-2d.git](https://github.com/adityarana1712/contra-red-falcon-2d.git)
    cd contra-red-falcon-2d
 
 2. Install Pygame:
