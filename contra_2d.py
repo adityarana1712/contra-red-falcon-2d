@@ -13,7 +13,7 @@ except Exception:
 
 pygame.init()
 WIDTH, HEIGHT = 1000, 600
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
+screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN | pygame.SCALED)
 pygame.display.set_caption("Contra: Operation Red Falcon (HD 2D)")
 clock = pygame.time.Clock()
 pygame.mouse.set_visible(False)
@@ -22,6 +22,7 @@ pygame.mouse.set_visible(False)
 font_title = pygame.font.SysFont("consolas", 44, bold=True)
 font_med = pygame.font.SysFont("consolas", 20, bold=True)
 font_small = pygame.font.SysFont("consolas", 15, bold=True)
+font_dmg = pygame.font.SysFont("consolas", 14, bold=True)
 
 # Colors
 BLACK = (8, 12, 20)
@@ -33,15 +34,15 @@ CYAN = (40, 235, 255)
 MAGENTA = (255, 55, 195)
 PURPLE = (145, 50, 220)
 GREEN = (55, 225, 115)
-DARK_GREEN = (14, 42, 28)
-JUNGLE_MID = (22, 62, 42)
-JUNGLE_LIGHT = (34, 88, 56)
+DARK_GREEN = (12, 36, 24)
+JUNGLE_MID = (20, 56, 38)
+JUNGLE_LIGHT = (32, 82, 52)
 STEEL = (68, 78, 94)
-STEEL_DARK = (32, 38, 48)
-STEEL_LIGHT = (115, 130, 150)
+STEEL_DARK = (28, 34, 44)
+STEEL_LIGHT = (118, 134, 156)
 
 
-# --- SYNTHESIZED RETRO SOUND EFFECTS (NO WAV FILES NEEDED) ---
+# --- SYNTHESIZED RETRO SOUND EFFECTS ---
 class SoundFX:
     def __init__(self):
         self.enabled = False
@@ -123,15 +124,18 @@ class SoundFX:
 sfx = SoundFX()
 
 
-# --- PRE-RENDERED GLOW CACHE ---
+# --- DYNAMIC 2D LIGHTMAP & GLOW ENGINE ---
+LIGHT_SCALE = 4
+lightmap = pygame.Surface((WIDTH // LIGHT_SCALE, HEIGHT // LIGHT_SCALE))
 glow_cache = {}
+light_cache = {}
 
 def get_glow_surf(radius, color):
     key = (radius, color)
     if key not in glow_cache:
         surf = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
         for r in range(radius, 0, -2):
-            alpha = int(45 * (1 - r / radius) ** 1.5)
+            alpha = int(46 * (1 - r / radius) ** 1.5)
             pygame.draw.circle(surf, (*color, alpha), (radius, radius), r)
         glow_cache[key] = surf
     return glow_cache[key]
@@ -140,17 +144,94 @@ def draw_glow(surf, x, y, radius, color):
     g = get_glow_surf(radius, color)
     surf.blit(g, (int(x - radius), int(y - radius)), special_flags=pygame.BLEND_RGBA_ADD)
 
+def add_light(x, y, radius, color):
+    """Adds a dynamic light source to the quarter-res 2D lightmap."""
+    lr = max(4, radius // LIGHT_SCALE)
+    key = (lr, color)
+    if key not in light_cache:
+        s = pygame.Surface((lr * 2, lr * 2))
+        s.fill((0, 0, 0))
+        for r in range(lr, 0, -1):
+            t = (1.0 - r / lr) ** 1.6
+            c = (int(color[0] * t), int(color[1] * t), int(color[2] * t))
+            pygame.draw.circle(s, c, (lr, lr), r)
+        light_cache[key] = s
+    lx = int(x / LIGHT_SCALE) - lr
+    ly = int(y / LIGHT_SCALE) - lr
+    lightmap.blit(light_cache[key], (lx, ly), special_flags=pygame.BLEND_RGB_ADD)
 
-# --- PRE-RENDERED SKY GRADIENTS ---
+
+# --- PROCEDURAL TEXTURE GENERATOR ---
+def build_platform_texture(w, h, stage):
+    """Generates a detailed, textured platform surface with grain, rivets, moss/veins."""
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    if stage == 1:
+        # Base dark military steel
+        pygame.draw.rect(surf, (24, 30, 38), (0, 0, w, h), border_radius=4)
+        pygame.draw.rect(surf, (44, 54, 68), (0, 6, w, h - 10))
+        # Brushed metal / stone noise grain
+        for _ in range((w * h) // 28):
+            nx = random.randint(2, w - 3)
+            ny = random.randint(6, h - 4)
+            shade = random.randint(-14, 16)
+            col = (max(0, min(255, 48 + shade)), max(0, min(255, 58 + shade)), max(0, min(255, 72 + shade)))
+            surf.set_at((nx, ny), col)
+        # Armor panel seams & rivets
+        for px in range(0, w, 48):
+            pygame.draw.line(surf, (20, 26, 34), (px, 6), (px, h - 2), 2)
+            if px + 10 < w:
+                pygame.draw.circle(surf, (110, 128, 148), (px + 10, 14), 2)
+                pygame.draw.circle(surf, (20, 26, 34), (px + 10, 15), 1)
+        # Lush jungle moss top trim + grass blades
+        pygame.draw.rect(surf, (32, 130, 68), (0, 0, w, 7), border_radius=2)
+        pygame.draw.rect(surf, (75, 220, 120), (0, 0, w, 3), border_radius=2)
+        for gx in range(4, w - 4, 7):
+            gh = random.randint(3, 7)
+            pygame.draw.line(surf, (45, 175, 90), (gx, 6), (gx + random.randint(-2, 2), 6 + gh), 2)
+    else:
+        # Stage 2: Biomechanical Alien Plating
+        pygame.draw.rect(surf, (26, 10, 30), (0, 0, w, h), border_radius=4)
+        pygame.draw.rect(surf, (48, 20, 56), (0, 6, w, h - 10))
+        for _ in range((w * h) // 26):
+            nx = random.randint(2, w - 3)
+            ny = random.randint(6, h - 4)
+            shade = random.randint(-12, 18)
+            col = (max(0, min(255, 55 + shade)), max(0, min(255, 22 + shade // 2)), max(0, min(255, 65 + shade)))
+            surf.set_at((nx, ny), col)
+        # Organic ribs & glowing alien veins
+        for px in range(12, w - 12, 40):
+            pygame.draw.arc(surf, (92, 34, 104), (px - 12, 6, 24, max(12, h - 10)), 0, math.pi, 2)
+        pygame.draw.rect(surf, (125, 38, 185), (0, 0, w, 6), border_radius=2)
+        pygame.draw.rect(surf, MAGENTA, (0, 0, w, 2), border_radius=2)
+    return surf
+
+
+# --- PRE-RENDERED BACKGROUNDS, VIGNETTE & MIST ---
+vignette_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+for i in range(44):
+    alpha = int((44 - i) * 2.5)
+    pygame.draw.rect(vignette_surf, (0, 0, 0, alpha), (i * 3, i * 2, WIDTH - i * 6, HEIGHT - i * 4), 4)
+
 sky_stage1 = pygame.Surface((WIDTH, HEIGHT))
 sky_stage2 = pygame.Surface((WIDTH, HEIGHT))
 for y in range(HEIGHT):
     t = y / HEIGHT
-    pygame.draw.line(sky_stage1, (int(8 + 18 * t), int(14 + 30 * t), int(30 + 38 * t)), (0, y), (WIDTH, y))
-    pygame.draw.line(sky_stage2, (int(26 + 30 * t), int(6 + 10 * t), int(22 + 28 * t)), (0, y), (WIDTH, y))
+    pygame.draw.line(sky_stage1, (int(6 + 18 * t), int(12 + 32 * t), int(28 + 42 * t)), (0, y), (WIDTH, y))
+    pygame.draw.line(sky_stage2, (int(24 + 34 * t), int(5 + 10 * t), int(22 + 30 * t)), (0, y), (WIDTH, y))
 
-stars = [(random.randint(0, WIDTH), random.randint(10, 240), random.uniform(0, 6.28), random.randint(1, 2)) for _ in range(70)]
-embers = [[random.randint(0, WIDTH), random.randint(100, HEIGHT - 80), random.uniform(0.3, 1.2), random.uniform(-0.4, 0.4)] for _ in range(35)]
+# Pre-rendered soft mist puffs
+mist_s1 = pygame.Surface((260, 70), pygame.SRCALPHA)
+mist_s2 = pygame.Surface((260, 70), pygame.SRCALPHA)
+for r in range(35, 0, -2):
+    a = int(14 * (1 - r / 35))
+    pygame.draw.ellipse(mist_s1, (110, 175, 200, a), (130 - r * 3.5, 35 - r, r * 7, r * 2))
+    pygame.draw.ellipse(mist_s2, (190, 60, 150, a), (130 - r * 3.5, 35 - r, r * 7, r * 2))
+
+stars = [(random.randint(0, WIDTH), random.randint(10, 240), random.uniform(0, 6.28), random.randint(1, 2)) for _ in range(75)]
+embers = [[random.randint(0, WIDTH), random.randint(100, HEIGHT - 80), random.uniform(0.3, 1.2)] for _ in range(35)]
+rain_drops = [[random.randint(0, WIDTH + 160), random.randint(0, HEIGHT), random.uniform(11, 17)] for _ in range(95)]
+rain_splashes = []
+mist_clouds = [[random.randint(-100, WIDTH), random.randint(455, 490), random.uniform(0.3, 0.8)] for _ in range(10)]
 
 
 # --- VISUAL EFFECTS ---
@@ -202,11 +283,12 @@ class Shockwave:
 
     def draw(self, surf, cam_x):
         if self.alive:
-            alpha = max(0, int(200 * (1 - self.radius / self.max_radius)))
+            alpha = max(0, int(210 * (1 - self.radius / self.max_radius)))
             r = int(self.radius)
             temp = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
             pygame.draw.circle(temp, (*self.color, alpha), (r + 2, r + 2), r, 3)
             surf.blit(temp, (int(self.x - cam_x - r - 2), int(self.y - r - 2)))
+            add_light(self.x - cam_x, self.y, int(self.radius * 1.6), self.color)
 
 
 class ShellCasing:
@@ -229,6 +311,25 @@ class ShellCasing:
 
     def draw(self, surf, cam_x):
         pygame.draw.rect(surf, YELLOW, (int(self.x - cam_x), int(self.y), 4, 2))
+
+
+class FloatingText:
+    def __init__(self, x, y, text, color):
+        self.x = x + random.randint(-10, 10)
+        self.y = y
+        self.text = text
+        self.color = color
+        self.life = 28
+
+    def update(self):
+        self.y -= 1.2
+        self.life -= 1
+
+    def draw(self, surf, cam_x):
+        if self.life > 0:
+            txt = font_dmg.render(self.text, True, self.color)
+            txt.set_alpha(min(255, self.life * 10))
+            surf.blit(txt, (int(self.x - cam_x), int(self.y)))
 
 
 # --- BULLET ---
@@ -263,18 +364,26 @@ class Bullet:
 
     def draw(self, surf, cam_x):
         sx, sy = int(self.x - cam_x), int(self.y)
+        # Dynamic light cast onto world
+        add_light(sx, sy, 85 if self.is_laser else 65, self.color)
+
+        # Wet ground reflection when near floor
+        if 340 < sy < 520:
+            refl_y = 524 + int((520 - sy) * 0.25)
+            draw_glow(surf, sx, refl_y, 14, self.color)
+
         if self.is_laser:
-            ex = int(sx - math.cos(self.angle) * 34)
-            ey = int(sy - math.sin(self.angle) * 34)
-            draw_glow(surf, sx, sy, 22, self.color)
-            pygame.draw.line(surf, self.color, (ex, ey), (sx, sy), 7)
+            ex = int(sx - math.cos(self.angle) * 38)
+            ey = int(sy - math.sin(self.angle) * 38)
+            draw_glow(surf, sx, sy, 26, self.color)
+            pygame.draw.line(surf, self.color, (ex, ey), (sx, sy), 8)
             pygame.draw.line(surf, WHITE, (ex, ey), (sx, sy), 3)
             return
 
         if len(self.trail) > 1:
             pts = [(int(px - cam_x), int(py)) for px, py in self.trail] + [(sx, sy)]
             pygame.draw.lines(surf, self.color, False, pts, 3)
-        draw_glow(surf, sx, sy, 18, self.color)
+        draw_glow(surf, sx, sy, 20, self.color)
         pygame.draw.circle(surf, self.color, (sx, sy), self.radius + 1)
         pygame.draw.circle(surf, WHITE, (sx, sy), max(2, self.radius - 1))
 
@@ -285,7 +394,7 @@ class PowerUp:
 
     def __init__(self, x, y, kind):
         self.rect = pygame.Rect(x, y, 30, 30)
-        self.kind = kind  # 'S' Spread, 'M' Machine Gun, 'L' Laser, 'H' Health
+        self.kind = kind
         self.bob = 0
         self.alive = True
 
@@ -296,7 +405,8 @@ class PowerUp:
         draw_y = self.rect.y + math.sin(self.bob) * 6
         r = pygame.Rect(self.rect.x - cam_x, draw_y, self.rect.w, self.rect.h)
         col = self.COLORS.get(self.kind, CYAN)
-        draw_glow(surf, r.centerx, r.centery, 28, col)
+        add_light(r.centerx, r.centery, 90, col)
+        draw_glow(surf, r.centerx, r.centery, 32, col)
         pygame.draw.rect(surf, STEEL_DARK, r, border_radius=6)
         pygame.draw.rect(surf, col, r, 3, border_radius=6)
         txt = font_med.render(self.kind, True, WHITE)
@@ -326,7 +436,7 @@ class Player:
         self.afterimages = []
 
         self.shoot_cooldown = 0
-        self.weapon_type = weapon_type  # RIFLE, MACHINE GUN, SPREAD, LASER
+        self.weapon_type = weapon_type
         self.aim_angle = 0
 
     def update(self, keys, platforms, cam_x, particles, level_width):
@@ -421,7 +531,7 @@ class Player:
             self.shoot_cooldown = 14
             sfx.play("laser")
 
-        else:  # RIFLE
+        else:
             bullets.append(Bullet(gun_x, gun_y, self.aim_angle, 18, CYAN, False, damage=1))
             self.shoot_cooldown = 9
             sfx.play("rifle")
@@ -443,16 +553,26 @@ class Player:
         rx = int(self.rect.x - cam_x)
         ry = int(self.rect.y)
 
+        # Player personal ambient aura on lightmap
+        add_light(rx + 16, ry + 26, 150, (120, 175, 210))
+
+        # Ground contact shadow
+        if self.on_ground:
+            pygame.draw.ellipse(surf, (4, 8, 14), (rx + 2, ry + 50, 28, 7))
+
         stride = math.sin(self.run_cycle) * 7 if self.on_ground else 5
         pygame.draw.line(surf, (35, 65, 130), (rx + 11, ry + 32), (rx + 11 - stride, ry + 52), 7)
         pygame.draw.line(surf, (50, 85, 160), (rx + 21, ry + 32), (rx + 21 + stride, ry + 52), 7)
         pygame.draw.rect(surf, STEEL_DARK, (rx + 7 - stride, ry + 48, 9, 6), border_radius=2)
         pygame.draw.rect(surf, STEEL_DARK, (rx + 17 + stride, ry + 48, 9, 6), border_radius=2)
 
-        pygame.draw.rect(surf, (180, 195, 215), (rx + 4, ry + 15, 24, 20), border_radius=4)
+        # Shaded tactical vest
+        pygame.draw.rect(surf, (185, 200, 220), (rx + 4, ry + 15, 24, 20), border_radius=4)
         pygame.draw.rect(surf, STEEL_DARK, (rx + 6, ry + 17, 20, 14), border_radius=3)
         pygame.draw.rect(surf, CYAN, (rx + 13, ry + 21, 6, 4))
+        draw_glow(surf, rx + 16, ry + 23, 12, CYAN)
 
+        # Head + flowing red headband
         pygame.draw.rect(surf, (235, 190, 155), (rx + 7, ry, 18, 16), border_radius=4)
         pygame.draw.rect(surf, RED, (rx + 6, ry + 3, 20, 4))
         tail_dir = -1 if self.facing_right else 1
@@ -461,6 +581,7 @@ class Player:
         tail_end = (tail_start[0] + tail_dir * 14, tail_start[1] + 4 + wave)
         pygame.draw.line(surf, RED, tail_start, tail_end, 3)
 
+        # Rifle
         cx = rx + self.rect.w // 2
         cy = ry + 22
         gx = cx + math.cos(self.aim_angle) * 30
@@ -470,11 +591,12 @@ class Player:
 
         if self.muzzle_flash > 0:
             flash_col = MAGENTA if self.weapon_type == "LASER" else YELLOW
-            draw_glow(surf, gx, gy, 24, flash_col)
+            add_light(gx, gy, 190, flash_col)
+            draw_glow(surf, gx, gy, 32, flash_col)
             pygame.draw.circle(surf, WHITE, (int(gx), int(gy)), 6)
 
 
-# --- ENEMIES (TROOPER, TURRET, DRONE, STAGE 1 BOSS, STAGE 2 ALIEN HEART BOSS) ---
+# --- ENEMIES ---
 class Enemy:
     def __init__(self, x, y, kind="TROOPER"):
         self.kind = kind
@@ -492,7 +614,7 @@ class Enemy:
         elif kind == "DRONE":
             self.rect = pygame.Rect(x, y, 40, 30)
             self.max_hp = 4
-        else:  # TROOPER
+        else:
             self.rect = pygame.Rect(x, y, 34, 52)
             self.max_hp = 3
 
@@ -537,7 +659,6 @@ class Enemy:
                     self.shoot_timer = 85
 
         elif self.kind == "DRONE":
-            # Hover in a sine wave and drift toward player
             self.rect.y = int(self.base_y + math.sin(tick * 0.07 + self.phase) * 32)
             if abs(dist) > 160:
                 self.rect.x += 2 if dist > 0 else -2
@@ -571,12 +692,10 @@ class Enemy:
             if self.shoot_timer <= 0:
                 enraged = self.hp < self.max_hp * 0.5
                 if (tick // 40) % 2 == 0:
-                    # Aimed plasma fan
                     spreads = [-0.36, -0.18, 0, 0.18, 0.36] if enraged else [-0.26, 0, 0.26]
                     for sp in spreads:
                         bullets.append(Bullet(self.rect.left + 24, self.rect.centery, self.aim_angle + sp, 8.5, MAGENTA, True, damage=15))
                 else:
-                    # Radial alien spore burst
                     count = 10 if enraged else 7
                     for i in range(count):
                         ang = math.pi * 0.65 + (i / (count - 1)) * (math.pi * 0.7)
@@ -595,24 +714,23 @@ class Enemy:
                 pygame.draw.rect(surf, BLACK, (rx + 78, vy, 28, 12), border_radius=3)
             cx, cy = rx + 42, ry + self.rect.h // 2
             pulse = int(math.sin(tick * 0.15) * 5)
-            draw_glow(surf, cx, cy, 55 + pulse, RED)
+            add_light(cx, cy, 240 + pulse * 4, ORANGE)
+            draw_glow(surf, cx, cy, 62 + pulse, RED)
             pygame.draw.circle(surf, RED, (cx, cy), 30 + pulse // 2, 3)
             pygame.draw.circle(surf, ORANGE, (cx, cy), 22 + pulse // 2)
             pygame.draw.circle(surf, YELLOW, (cx, cy), 10)
 
         elif self.kind == "ALIEN_BOSS":
-            # Biomechanical Alien Heart Wall
             shell_col = WHITE if self.hit_flash > 0 else (58, 18, 52)
             pygame.draw.rect(surf, shell_col, (rx + 20, ry, self.rect.w - 20, self.rect.h), border_radius=16)
             pygame.draw.rect(surf, PURPLE, (rx + 20, ry, self.rect.w - 20, self.rect.h), 4, border_radius=16)
-            # Pulsing alien ribs
             for i in range(4):
                 rib_y = ry + 26 + i * 44
                 pygame.draw.arc(surf, (130, 40, 110), (rx - 10, rib_y - 12, 95, 36), 0.3, 2.8, 5)
-            # Beating Alien Heart Core
             cx, cy = rx + 58, ry + self.rect.h // 2
             beat = int(abs(math.sin(tick * 0.14)) * 9)
-            draw_glow(surf, cx, cy, 72 + beat, MAGENTA)
+            add_light(cx, cy, 270 + beat * 4, MAGENTA)
+            draw_glow(surf, cx, cy, 78 + beat, MAGENTA)
             pygame.draw.circle(surf, PURPLE, (cx, cy), 38 + beat // 2, 4)
             pygame.draw.circle(surf, MAGENTA, (cx, cy), 28 + beat // 2)
             pygame.draw.circle(surf, WHITE, (cx, cy), 11 + beat // 4)
@@ -622,7 +740,8 @@ class Enemy:
             pygame.draw.rect(surf, STEEL_DARK, (rx, ry + 18, self.rect.w, 20), border_radius=4)
             pygame.draw.circle(surf, col, (rx + 21, ry + 18), 15)
             pygame.draw.circle(surf, ORANGE, (rx + 21, ry + 18), 6)
-            draw_glow(surf, rx + 21, ry + 18, 16, ORANGE)
+            add_light(rx + 21, ry + 18, 70, ORANGE)
+            draw_glow(surf, rx + 21, ry + 18, 18, ORANGE)
             bx = rx + 21 + math.cos(self.aim_angle) * 24
             by = ry + 18 + math.sin(self.aim_angle) * 24
             pygame.draw.line(surf, STEEL_LIGHT, (rx + 21, ry + 18), (bx, by), 6)
@@ -630,14 +749,14 @@ class Enemy:
         elif self.kind == "DRONE":
             col = WHITE if self.hit_flash > 0 else (95, 30, 120)
             cx, cy = rx + self.rect.w // 2, ry + self.rect.h // 2
-            draw_glow(surf, cx, cy, 24, MAGENTA)
+            add_light(cx, cy, 85, MAGENTA)
+            draw_glow(surf, cx, cy, 26, MAGENTA)
             pygame.draw.ellipse(surf, col, (rx, ry + 4, self.rect.w, 22))
             pygame.draw.ellipse(surf, MAGENTA, (rx, ry + 4, self.rect.w, 22), 2)
             pygame.draw.circle(surf, YELLOW, (cx, cy), 6)
-            # Hovering thruster glow
             pygame.draw.circle(surf, CYAN, (cx, ry + 28), 3)
 
-        else:  # TROOPER
+        else:
             stride = math.sin(self.walk_cycle) * 5
             body_col = WHITE if self.hit_flash > 0 else (150, 32, 44)
             pygame.draw.line(surf, STEEL_DARK, (rx + 12, ry + 34), (rx + 12 - stride, ry + 50), 6)
@@ -645,6 +764,7 @@ class Enemy:
             pygame.draw.rect(surf, body_col, (rx + 4, ry + 14, 26, 22), border_radius=4)
             pygame.draw.rect(surf, STEEL, (rx + 7, ry, 20, 16), border_radius=4)
             pygame.draw.rect(surf, RED, (rx + 9, ry + 5, 16, 4))
+            add_light(rx + 17, ry + 7, 55, RED)
             draw_glow(surf, rx + 17, ry + 7, 14, RED)
 
         # Health bar
@@ -689,7 +809,7 @@ class RadioComms:
         if self.timer > 0:
             box = pygame.Rect(50, HEIGHT - 72, WIDTH - 100, 48)
             panel = pygame.Surface((box.w, box.h), pygame.SRCALPHA)
-            panel.fill((8, 16, 28, 220))
+            panel.fill((8, 16, 28, 225))
             surf.blit(panel, box.topleft)
             pygame.draw.rect(surf, CYAN, box, 2, border_radius=6)
             txt = font_small.render(self.current_text, True, WHITE)
@@ -722,11 +842,11 @@ def build_level(stage):
             Enemy(2750, 360, "BOSS"),
         ]
         powerups = [
-            PowerUp(420, 365, 'M'),   # Machine Gun
-            PowerUp(730, 285, 'S'),   # Spread Gun
-            PowerUp(1810, 375, 'H'),  # Medkit
+            PowerUp(420, 365, 'M'),
+            PowerUp(730, 285, 'S'),
+            PowerUp(1810, 375, 'H'),
         ]
-    else:  # STAGE 2: ALIEN BASE
+    else:
         level_width = 3400
         platforms = [
             pygame.Rect(0, 520, level_width, 80),
@@ -754,29 +874,37 @@ def build_level(stage):
             Enemy(2950, 330, "ALIEN_BOSS"),
         ]
         powerups = [
-            PowerUp(760, 295, 'L'),   # Piercing Laser
-            PowerUp(1490, 285, 'H'),  # Medkit
-            PowerUp(2260, 285, 'S'),  # Spread Gun option
-            PowerUp(2620, 375, 'H'),  # Pre-boss Medkit
+            PowerUp(760, 295, 'L'),
+            PowerUp(1490, 285, 'H'),
+            PowerUp(2260, 285, 'S'),
+            PowerUp(2620, 375, 'H'),
         ]
-    return level_width, platforms, enemies, powerups
+
+    # Pre-bake procedural textures for every platform
+    plat_textures = [build_platform_texture(p.w, p.h, stage) for p in platforms]
+    return level_width, platforms, plat_textures, enemies, powerups
 
 
-def draw_background(surf, cam_x, tick, stage):
+def draw_background(surf, cam_x, tick, stage, lightning_alpha):
     if stage == 1:
         surf.blit(sky_stage1, (0, 0))
+        if lightning_alpha > 0:
+            flash = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            flash.fill((180, 215, 255, lightning_alpha))
+            surf.blit(flash, (0, 0))
+
         for sx, sy, phase, size in stars:
             b = int(140 + 115 * math.sin(tick * 0.04 + phase))
             pygame.draw.circle(surf, (b, b, min(255, b + 20)), (sx, sy), size)
 
         moon_x, moon_y = WIDTH - 150, 95
-        draw_glow(surf, moon_x, moon_y, 90, (120, 170, 255))
+        draw_glow(surf, moon_x, moon_y, 96, (120, 170, 255))
         pygame.draw.circle(surf, (230, 240, 255), (moon_x, moon_y), 42)
         pygame.draw.circle(surf, (205, 220, 240), (moon_x - 10, moon_y - 8), 10)
 
         for i in range(-1, 8):
             mx = i * 320 - int(cam_x * 0.15) % 320
-            pygame.draw.polygon(surf, (16, 26, 40), [(mx, 520), (mx + 160, 220), (mx + 320, 520)])
+            pygame.draw.polygon(surf, (14, 24, 38), [(mx, 520), (mx + 160, 220), (mx + 320, 520)])
         for i in range(-1, 14):
             tx = i * 150 - int(cam_x * 0.4) % 150
             pygame.draw.rect(surf, DARK_GREEN, (tx + 24, 340, 22, 180))
@@ -784,20 +912,25 @@ def draw_background(surf, cam_x, tick, stage):
             pygame.draw.circle(surf, JUNGLE_LIGHT, (tx + 22, 315), 32)
         ember_col = (80, 255, 160)
     else:
-        # Stage 2: Biomechanical Alien Lair
         surf.blit(sky_stage2, (0, 0))
-        # Distant pulsing alien pillars (parallax 0.2)
         for i in range(-1, 9):
             px = i * 240 - int(cam_x * 0.2) % 240
             pygame.draw.rect(surf, (38, 12, 36), (px + 40, 0, 56, 520))
             pygame.draw.line(surf, (95, 25, 85), (px + 68, 0), (px + 68, 520), 4)
-        # Organic alien arches & veins (parallax 0.45)
-        pulse = int(abs(math.sin(tick * 0.06)) * 35)
+        pulse = int(abs(math.sin(tick * 0.06)) * 38)
         for i in range(-1, 10):
             ax = i * 200 - int(cam_x * 0.45) % 200
             pygame.draw.arc(surf, (65 + pulse, 18, 55), (ax, 120, 180, 440), 0, math.pi, 10)
-            pygame.draw.circle(surf, (120 + pulse, 25, 95), (ax + 90, 130), 10)
+            pygame.draw.circle(surf, (125 + pulse, 25, 95), (ax + 90, 130), 10)
         ember_col = (255, 70, 160)
+
+    # Drifting low-lying atmospheric mist
+    mist_img = mist_s1 if stage == 1 else mist_s2
+    for m in mist_clouds:
+        m[0] -= m[2]
+        if m[0] < -260:
+            m[0] = WIDTH + 40
+        surf.blit(mist_img, (int(m[0]), int(m[1])))
 
     for e in embers:
         e[0] -= e[2]
@@ -809,39 +942,43 @@ def draw_background(surf, cam_x, tick, stage):
         pygame.draw.circle(surf, WHITE, (int(e[0]), int(e[1])), 1)
 
 
-def draw_platform(surf, plat, cam_x, sx, sy, stage):
-    pr = pygame.Rect(plat.x - cam_x + sx, plat.y + sy, plat.w, plat.h)
+def draw_weather(surf, stage):
     if stage == 1:
-        pygame.draw.rect(surf, STEEL_DARK, pr, border_radius=4)
-        pygame.draw.rect(surf, STEEL, (pr.x, pr.y + 6, pr.w, pr.h - 10))
-        pygame.draw.rect(surf, GREEN, (pr.x, pr.y, pr.w, 6), border_radius=2)
-        pygame.draw.rect(surf, (130, 255, 170), (pr.x, pr.y, pr.w, 2))
-    else:
-        pygame.draw.rect(surf, (30, 14, 34), pr, border_radius=4)
-        pygame.draw.rect(surf, (58, 28, 64), (pr.x, pr.y + 6, pr.w, pr.h - 10))
-        pygame.draw.rect(surf, PURPLE, (pr.x, pr.y, pr.w, 6), border_radius=2)
-        pygame.draw.rect(surf, MAGENTA, (pr.x, pr.y, pr.w, 2))
-    for rx in range(pr.x + 14, pr.right - 10, 36):
-        pygame.draw.circle(surf, STEEL_LIGHT, (rx, pr.y + 14), 2)
+        for r in rain_drops:
+            r[0] -= 3.4
+            r[1] += r[2]
+            if r[1] > 520 or r[0] < -20:
+                if r[1] > 520 and random.random() < 0.35:
+                    rain_splashes.append([r[0], 520, 6])
+                r[0] = random.randint(0, WIDTH + 160)
+                r[1] = random.randint(-40, 0)
+            pygame.draw.line(surf, (115, 165, 215), (int(r[0]), int(r[1])), (int(r[0] - 4), int(r[1] + 13)), 1)
+
+        for sp in rain_splashes:
+            sp[2] -= 1
+            pygame.draw.circle(surf, (150, 200, 235), (int(sp[0]), int(sp[1])), max(1, 7 - sp[2]), 1)
+        rain_splashes[:] = [sp for sp in rain_splashes if sp[2] > 0]
 
 
 # --- MAIN GAME LOOP ---
 def main():
-    state = "BRIEFING"  # BRIEFING, PLAYING, STAGE_CLEAR, GAMEOVER, VICTORY
+    state = "BRIEFING"
     stage = 1
     player = Player()
-    level_width, platforms, enemies, powerups = build_level(stage)
-    bullets, particles, shockwaves, shells = [], [], [], []
+    level_width, platforms, plat_textures, enemies, powerups = build_level(stage)
+    bullets, particles, shockwaves, shells, dmg_texts = [], [], [], [], []
     radio = RadioComms(stage)
     cam_x, shake, score, tick = 0, 0, 0, 0
+    screen_flash_alpha, screen_flash_col = 0, RED
+    lightning_alpha = 0
 
     def start_stage(new_stage, keep_weapon="RIFLE", keep_score=0):
-        nonlocal stage, player, level_width, platforms, enemies, powerups
-        nonlocal bullets, particles, shockwaves, shells, radio, cam_x, shake, score, state
+        nonlocal stage, player, level_width, platforms, plat_textures, enemies, powerups
+        nonlocal bullets, particles, shockwaves, shells, dmg_texts, radio, cam_x, shake, score, state
         stage = new_stage
         player = Player(weapon_type=keep_weapon)
-        level_width, platforms, enemies, powerups = build_level(stage)
-        bullets, particles, shockwaves, shells = [], [], [], []
+        level_width, platforms, plat_textures, enemies, powerups = build_level(stage)
+        bullets, particles, shockwaves, shells, dmg_texts = [], [], [], [], []
         radio = RadioComms(stage)
         cam_x, shake, score = 0, 0, keep_score
         state = "PLAYING"
@@ -849,6 +986,13 @@ def main():
     while True:
         clock.tick(60)
         tick += 1
+
+        if stage == 1 and random.random() < 0.003:
+            lightning_alpha = 110
+        if lightning_alpha > 0:
+            lightning_alpha = max(0, lightning_alpha - 6)
+        if screen_flash_alpha > 0:
+            screen_flash_alpha = max(0, screen_flash_alpha - 10)
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -858,6 +1002,8 @@ def main():
                 if event.key == pygame.K_ESCAPE:
                     pygame.quit()
                     sys.exit()
+                if event.key == pygame.K_F11:
+                    pygame.display.toggle_fullscreen()
                 if event.key == pygame.K_m:
                     sfx.muted = not sfx.muted
                 if event.key == pygame.K_RETURN:
@@ -867,23 +1013,26 @@ def main():
                         start_stage(2, player.weapon_type, score)
 
         if state == "BRIEFING":
-            draw_background(screen, tick * 0.6, tick, 1)
+            draw_background(screen, tick * 0.6, tick, 1, lightning_alpha)
+            draw_weather(screen, 1)
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             overlay.fill((6, 10, 18, 195))
             screen.blit(overlay, (0, 0))
             lines = [
-                ("CONTRA: OPERATION RED FALCON", font_title, RED, 60),
-                ("YEAR 2633  |  GALUGA ARCHIPELAGO", font_med, ORANGE, 125),
-                ("Two years ago, a massive meteorite crashed into the Galuga Islands.", font_small, WHITE, 185),
-                ("The militant Red Falcon Organization has turned it into an alien fortress.", font_small, WHITE, 215),
-                ("OPERATIVE: BILL RIZER  |  2 STAGES: JUNGLE OUTPOST -> ALIEN LAIR", font_small, YELLOW, 270),
-                ("WEAPONS: [M] Machine Gun  |  [S] Spread Gun  |  [L] Piercing Laser", font_small, MAGENTA, 315),
-                ("CONTROLS: A/D Move | W/Space Jump | Shift Dash | Mouse Aim & Shoot | M Mute", font_small, CYAN, 385),
-                ("PRESS [ENTER] TO DROP INTO GALUGA", font_med, GREEN, 465),
+                ("CONTRA: OPERATION RED FALCON", font_title, RED, 55),
+                ("YEAR 2633  |  GALUGA ARCHIPELAGO", font_med, ORANGE, 120),
+                ("Two years ago, a massive meteorite crashed into the Galuga Islands.", font_small, WHITE, 180),
+                ("The militant Red Falcon Organization has turned it into an alien fortress.", font_small, WHITE, 210),
+                ("OPERATIVE: BILL RIZER  |  2 STAGES: JUNGLE OUTPOST -> ALIEN LAIR", font_small, YELLOW, 265),
+                ("WEAPONS: [M] Machine Gun  |  [S] Spread Gun  |  [L] Piercing Laser", font_small, MAGENTA, 310),
+                ("CONTROLS: A/D Move | W/Space Jump | Shift Dash | Mouse Aim & Shoot", font_small, CYAN, 375),
+                ("SHORTCUTS: [F11] Fullscreen Toggle  |  [M] Mute Audio  |  [ESC] Quit", font_small, STEEL_LIGHT, 405),
+                ("PRESS [ENTER] TO DROP INTO GALUGA", font_med, GREEN, 475),
             ]
             for text, fnt, col, y in lines:
                 r = fnt.render(text, True, col)
                 screen.blit(r, (WIDTH // 2 - r.get_width() // 2, y))
+            screen.blit(vignette_surf, (0, 0))
             pygame.display.flip()
             continue
 
@@ -906,6 +1055,7 @@ def main():
                         player.hp -= b.damage
                         player.invincible_timer = 30
                         shake = 10
+                        screen_flash_alpha, screen_flash_col = 90, RED
                         b.alive = False
                         sfx.play("hurt")
                         shockwaves.append(Shockwave(player.rect.centerx, player.rect.centery, 45, RED))
@@ -917,6 +1067,7 @@ def main():
                             e.hp -= b.damage
                             e.hit_flash = 3
                             b.hit_ids.add(id(e))
+                            dmg_texts.append(FloatingText(b.x, b.y - 10, f"-{b.damage}", YELLOW if b.damage > 1 else WHITE))
                             if not b.piercing:
                                 b.alive = False
                             sfx.play("hit")
@@ -926,6 +1077,8 @@ def main():
                                 e.alive = False
                                 score += 1500 if e.kind == "ALIEN_BOSS" else (1000 if e.kind == "BOSS" else 150)
                                 shake = 22 if e.is_boss() else 7
+                                if e.is_boss():
+                                    screen_flash_alpha, screen_flash_col = 140, WHITE
                                 sfx.play("boss_boom" if e.is_boss() else "explosion")
                                 shockwaves.append(Shockwave(e.rect.centerx, e.rect.centery, 160 if e.is_boss() else 55, ORANGE))
                                 for _ in range(48 if e.is_boss() else 18):
@@ -958,6 +1111,7 @@ def main():
                     elif p.kind == 'H':
                         player.hp = min(player.max_hp, player.hp + 45)
                     sfx.play("powerup")
+                    dmg_texts.append(FloatingText(p.rect.centerx, p.rect.top, f"+{p.kind}", GREEN))
                     shockwaves.append(Shockwave(p.rect.centerx, p.rect.centery, 55, PowerUp.COLORS.get(p.kind, CYAN)))
                     p.alive = False
             powerups = [p for p in powerups if p.alive]
@@ -974,6 +1128,10 @@ def main():
                 sh.update()
             shells = [sh for sh in shells if sh.life > 0]
 
+            for dt in dmg_texts:
+                dt.update()
+            dmg_texts = [dt for dt in dmg_texts if dt.life > 0]
+
             if player.hp <= 0:
                 state = "GAMEOVER"
 
@@ -982,11 +1140,27 @@ def main():
             if shake > 0:
                 shake -= 1
 
-            # --- RENDER ---
-            draw_background(screen, cam_x + sx, tick, stage)
+            # --- RESET 2D LIGHTMAP WITH AMBIENT DARKNESS ---
+            if stage == 1:
+                amb = min(230, 125 + lightning_alpha)
+                lightmap.fill((amb, min(240, amb + 12), min(255, amb + 28)))
+            else:
+                lightmap.fill((118, 82, 130))
 
-            for plat in platforms:
-                draw_platform(screen, plat, cam_x, sx, sy, stage)
+            # --- RENDER WORLD ---
+            draw_background(screen, cam_x + sx, tick, stage, lightning_alpha)
+
+            # Textured platforms + swaying jungle vines
+            for idx, plat in enumerate(platforms):
+                px = int(plat.x - cam_x + sx)
+                py = int(plat.y + sy)
+                if px + plat.w >= -40 and px <= WIDTH + 40:
+                    screen.blit(plat_textures[idx], (px, py))
+                    if stage == 1 and idx > 0:
+                        for vx in range(px + 22, px + plat.w - 16, 46):
+                            sway = math.sin(tick * 0.05 + vx * 0.03) * 6
+                            pygame.draw.line(screen, (28, 105, 52), (vx, py + plat.h), (vx + sway, py + plat.h + 26), 2)
+
             for sh in shells:
                 sh.draw(screen, cam_x - sx)
             for p in powerups:
@@ -1001,11 +1175,26 @@ def main():
             for pt in particles:
                 pt.draw(screen, cam_x - sx)
 
+            # Apply Real-Time 2D Lightmap over the scene
+            scaled_light = pygame.transform.smoothscale(lightmap, (WIDTH, HEIGHT))
+            screen.blit(scaled_light, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+
+            # Render crisp foreground elements AFTER lighting
+            draw_weather(screen, stage)
+            for dt in dmg_texts:
+                dt.draw(screen, cam_x - sx)
+            screen.blit(vignette_surf, (0, 0))
+
+            if screen_flash_alpha > 0:
+                fl = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+                fl.fill((*screen_flash_col, screen_flash_alpha))
+                screen.blit(fl, (0, 0))
+
             # Sci-Fi HUD
-            hud_bg = pygame.Surface((490, 68), pygame.SRCALPHA)
-            hud_bg.fill((8, 14, 24, 190))
+            hud_bg = pygame.Surface((505, 68), pygame.SRCALPHA)
+            hud_bg.fill((8, 14, 24, 200))
             screen.blit(hud_bg, (14, 14))
-            pygame.draw.rect(screen, PURPLE if stage == 2 else STEEL, (14, 14, 490, 68), 2, border_radius=6)
+            pygame.draw.rect(screen, PURPLE if stage == 2 else STEEL, (14, 14, 505, 68), 2, border_radius=6)
 
             pygame.draw.rect(screen, BLACK, (24, 24, 204, 18), border_radius=3)
             hp_col = GREEN if player.hp > 35 else RED
@@ -1019,6 +1208,20 @@ def main():
             screen.blit(font_small.render(stage_label, True, ORANGE if stage == 1 else MAGENTA), (370, 25))
             mute_txt = " [MUTED]" if sfx.muted else ""
             screen.blit(font_small.render(f"HP:{max(0, player.hp)} | WPN:{player.weapon_type} | SCORE:{score}{mute_txt}", True, WHITE), (24, 52))
+
+            # Boss health banner
+            for e in enemies:
+                if e.is_boss() and abs(player.rect.centerx - e.rect.centerx) < 800:
+                    bw = 360
+                    bx = WIDTH - bw - 20
+                    pygame.draw.rect(screen, (10, 14, 24), (bx - 4, 18, bw + 8, 36), border_radius=5)
+                    pygame.draw.rect(screen, RED if stage == 1 else MAGENTA, (bx - 4, 18, bw + 8, 36), 2, border_radius=5)
+                    boss_name = "RED FALCON CORE" if stage == 1 else "ALIEN HEART"
+                    screen.blit(font_small.render(boss_name, True, WHITE), (bx + 6, 20))
+                    pygame.draw.rect(screen, BLACK, (bx + 6, 38, bw - 12, 10), border_radius=2)
+                    pygame.draw.rect(screen, RED if stage == 1 else MAGENTA, (bx + 6, 38, int((bw - 12) * max(0, e.hp / e.max_hp)), 10), border_radius=2)
+                    break
+
             radio.draw(screen)
 
             # Crosshair
@@ -1032,7 +1235,7 @@ def main():
 
         elif state == "STAGE_CLEAR":
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            overlay.fill((6, 10, 18, 200))
+            overlay.fill((6, 10, 18, 205))
             screen.blit(overlay, (0, 0))
             t1 = font_title.render("STAGE 1 CLEAR!", True, GREEN)
             t2 = font_med.render("DEFENSE CORE BREACHED — ENTERING THE ALIEN LAIR", True, MAGENTA)
@@ -1045,7 +1248,7 @@ def main():
 
         elif state in ("GAMEOVER", "VICTORY"):
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 195))
+            overlay.fill((0, 0, 0, 200))
             screen.blit(overlay, (0, 0))
             if state == "VICTORY":
                 title = "RED FALCON ANNIHILATED!"
