@@ -1,0 +1,40 @@
+{
+  "level_width": 3400,
+  "platforms": [
+    [0, 520, 3400, 80],
+    [320, 420, 200, 24],
+    [680, 340, 210, 24],
+    [1050, 430, 220, 24],
+    [1420, 330, 200, 24],
+    [1800, 410, 220, 24],
+    [2180, 330, 210, 24],
+    [2560, 420, 180, 24]
+  ],
+  "enemies": [
+    {"x": 450, "y": 382, "kind": "TURRET"},
+    {"x": 650, "y": 220, "kind": "DRONE"},
+    {"x": 820, "y": 468, "kind": "TROOPER"},
+    {"x": 1140, "y": 392, "kind": "TURRET"},
+    {"x": 1280, "y": 200, "kind": "DRONE"},
+    {"x": 1500, "y": 278, "kind": "TROOPER"},
+    {"x": 1720, "y": 210, "kind": "DRONE"},
+    {"x": 1880, "y": 372, "kind": "TURRET"},
+    {"x": 2120, "y": 468, "kind": "TROOPER"},
+    {"x": 2280, "y": 292, "kind": "TURRET"},
+    {"x": 2450, "y": 195, "kind": "DRONE"},
+    {"x": 2620, "y": 368, "kind": "TROOPER"},
+    {"x": 2950, "y": 330, "kind": "ALIEN_BOSS"}
+  ],
+  "powerups": [
+    {"x": 760, "y": 295, "kind": "L"},
+    {"x": 1490, "y": 285, "kind": "H"},
+    {"x": 2260, "y": 285, "kind": "S"},
+    {"x": 2620, "y": 375, "kind": "H"}
+  ],
+  "radio": [
+    {"x": 50, "text": "HQ: STAGE 2 — ALIEN LAIR! Watch out for automated turrets and bio-drones."},
+    {"x": 900, "text": "HQ: Prototype 'L' Laser pod detected ahead—its beam pierces straight through armor!"},
+    {"x": 1900, "text": "HQ: Bio-readings are off the charts. The Alien Heart is just beyond this ridge!"},
+    {"x": 2500, "text": "HQ: FINAL TARGET LOCKED! Destroy the Red Falcon Alien Heart and end the invasion!"}
+  ]
+}

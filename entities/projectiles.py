@@ -1,0 +1,83 @@
+import math
+import pygame
+from settings import WIDTH, HEIGHT, WHITE, ORANGE, YELLOW, MAGENTA, GREEN, CYAN, STEEL_DARK
+from systems.lighting import lighting
+
+
+class Bullet:
+    def __init__(self, x, y, angle, speed, color, is_enemy=False, damage=1, piercing=False, is_laser=False):
+        self.pos = pygame.Vector2(x, y)
+        self.angle = angle
+        self.vel = pygame.Vector2(math.cos(angle) * speed, math.sin(angle) * speed)
+        self.color = color
+        self.is_enemy = is_enemy
+        self.damage = damage
+        self.piercing = piercing
+        self.is_laser = is_laser
+        self.hit_ids = set()
+        self.radius = 5 if is_laser else (4 if not is_enemy else 6)
+        self.trail = []
+        self.alive = True
+
+    def update(self, dt, cam_x):
+        self.trail.append((self.pos.x, self.pos.y))
+        if len(self.trail) > (8 if self.is_laser else 6):
+            self.trail.pop(0)
+        self.pos += self.vel * dt
+        if self.pos.x < cam_x - 120 or self.pos.x > cam_x + WIDTH + 120 or self.pos.y < -60 or self.pos.y > HEIGHT + 60:
+            self.alive = False
+
+    def get_rect(self):
+        return pygame.Rect(
+            round(self.pos.x - self.radius),
+            round(self.pos.y - self.radius),
+            self.radius * 2,
+            self.radius * 2,
+        )
+
+    def draw(self, surf, cam_x):
+        sx, sy = int(self.pos.x - cam_x), int(self.pos.y)
+        lighting.add_light(sx, sy, 85 if self.is_laser else 65, self.color)
+
+        if 340 < sy < 520:
+            refl_y = 524 + int((520 - sy) * 0.25)
+            lighting.draw_glow(surf, sx, refl_y, 14, self.color)
+
+        if self.is_laser:
+            ex = int(sx - math.cos(self.angle) * 38)
+            ey = int(sy - math.sin(self.angle) * 38)
+            lighting.draw_glow(surf, sx, sy, 26, self.color)
+            pygame.draw.line(surf, self.color, (ex, ey), (sx, sy), 8)
+            pygame.draw.line(surf, WHITE, (ex, ey), (sx, sy), 3)
+            return
+
+        if len(self.trail) > 1:
+            pts = [(int(px - cam_x), int(py)) for px, py in self.trail] + [(sx, sy)]
+            pygame.draw.lines(surf, self.color, False, pts, 3)
+        lighting.draw_glow(surf, sx, sy, 20, self.color)
+        pygame.draw.circle(surf, self.color, (sx, sy), self.radius + 1)
+        pygame.draw.circle(surf, WHITE, (sx, sy), max(2, self.radius - 1))
+
+
+class PowerUp:
+    COLORS = {"S": ORANGE, "M": YELLOW, "L": MAGENTA, "H": GREEN}
+
+    def __init__(self, x, y, kind):
+        self.rect = pygame.Rect(x, y, 30, 30)
+        self.kind = kind
+        self.bob = 0.0
+        self.alive = True
+
+    def update(self, dt):
+        self.bob += 6.0 * dt
+
+    def draw(self, surf, cam_x, font):
+        draw_y = self.rect.y + math.sin(self.bob) * 6
+        r = pygame.Rect(int(self.rect.x - cam_x), int(draw_y), self.rect.w, self.rect.h)
+        col = self.COLORS.get(self.kind, CYAN)
+        lighting.add_light(r.centerx, r.centery, 90, col)
+        lighting.draw_glow(surf, r.centerx, r.centery, 32, col)
+        pygame.draw.rect(surf, STEEL_DARK, r, border_radius=6)
+        pygame.draw.rect(surf, col, r, 3, border_radius=6)
+        txt = font.render(self.kind, True, WHITE)
+        surf.blit(txt, (r.centerx - txt.get_width() // 2, r.centery - txt.get_height() // 2))
