@@ -3,7 +3,7 @@ import random
 import pygame
 from settings import CYAN, RED, YELLOW, MAGENTA, WHITE, STEEL_DARK, STEEL_LIGHT
 from entities.weapons import WEAPONS
-from entities.projectiles import Bullet
+from entities.projectiles import Bullet, Grenade
 from systems.audio import sfx
 from systems.lighting import lighting
 from systems.effects import Particle, ShellCasing
@@ -20,6 +20,8 @@ class Player:
         self.gravity = 1950.0      # px/sec^2
         self.on_ground = False
         self.facing_right = True
+
+        
 
         # Game Feel: Coyote Time & Jump Buffering (seconds)
         self.coyote_timer = 0.0
@@ -42,11 +44,26 @@ class Player:
         self.weapon = WEAPONS[weapon_name]
         self.aim_angle = 0.0
 
+        # Grenade
+        self.grenade_cooldown = 0.0
+        self.grenade_max_cooldown = 4.5
+
+    def throw_grenade(self, grenades):
+        if self.grenade_cooldown > 0:
+            return False
+        gx = self.rect.centerx + math.cos(self.aim_angle) * 24
+        gy = (self.rect.centery - 10) + math.sin(self.aim_angle) * 24
+        grenades.append(Grenade(gx, gy, self.aim_angle))
+        self.grenade_cooldown = self.grenade_max_cooldown
+        sfx.play("dash")
+        return True
+    
     def queue_jump(self):
         self.jump_buffer_timer = 0.11  # 110ms jump buffer
 
     def update(self, dt, keys, platforms, cam_x, particles, level_width):
         move = (1 if keys[pygame.K_d] else 0) - (1 if keys[pygame.K_a] else 0)
+        self.grenade_cooldown = max(0.0, self.grenade_cooldown - dt)
 
         # Dash trigger
         if keys[pygame.K_LSHIFT] and self.dash_cooldown <= 0 and move != 0:

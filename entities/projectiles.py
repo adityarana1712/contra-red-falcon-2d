@@ -1,6 +1,6 @@
 import math
 import pygame
-from settings import WIDTH, HEIGHT, WHITE, ORANGE, YELLOW, MAGENTA, GREEN, CYAN, STEEL_DARK
+from settings import WIDTH, HEIGHT, WHITE, RED, ORANGE, YELLOW, MAGENTA, GREEN, CYAN, STEEL_DARK
 from systems.lighting import lighting
 
 
@@ -57,6 +57,49 @@ class Bullet:
         lighting.draw_glow(surf, sx, sy, 20, self.color)
         pygame.draw.circle(surf, self.color, (sx, sy), self.radius + 1)
         pygame.draw.circle(surf, WHITE, (sx, sy), max(2, self.radius - 1))
+
+
+class Grenade:
+    def __init__(self, x, y, angle, speed=520.0):
+        self.pos = pygame.Vector2(x, y)
+        self.vel = pygame.Vector2(math.cos(angle) * speed, math.sin(angle) * speed - 180.0)
+        self.radius = 6
+        self.fuse = 1.15
+        self.alive = True
+        self.exploded = False
+
+    def update(self, dt, platforms):
+        self.fuse -= dt
+        prev_bottom = self.pos.y + self.radius
+        self.vel.y += 1450.0 * dt
+        self.pos.x += self.vel.x * dt
+        self.pos.y += self.vel.y * dt
+
+        rect = pygame.Rect(
+            round(self.pos.x - self.radius),
+            round(self.pos.y - self.radius),
+            self.radius * 2,
+            self.radius * 2,
+        )
+        for plat in platforms:
+            if rect.colliderect(plat) and self.vel.y > 0 and prev_bottom <= plat.top + 16:
+                rect.bottom = plat.top
+                self.pos.y = float(rect.bottom - self.radius)
+                self.vel.y *= -0.45
+                self.vel.x *= 0.72
+
+        if self.fuse <= 0:
+            self.alive = False
+            self.exploded = True
+
+    def draw(self, surf, cam_x):
+        sx, sy = int(self.pos.x - cam_x), int(self.pos.y)
+        blink = int(self.fuse * 18) % 2 == 0
+        col = YELLOW if blink else RED
+        lighting.add_light(sx, sy, 95, col)
+        lighting.draw_glow(surf, sx, sy, 18, col)
+        pygame.draw.circle(surf, STEEL_DARK, (sx, sy), self.radius + 1)
+        pygame.draw.circle(surf, col, (sx, sy), self.radius - 1)
 
 
 class PowerUp:
