@@ -1,7 +1,7 @@
 import math
 import random
 import pygame
-from settings import YELLOW, WHITE
+from settings import YELLOW, WHITE, GROUND_Y
 from systems.lighting import lighting
 
 
@@ -69,8 +69,8 @@ class ShellCasing:
     def update(self, dt):
         self.pos += self.vel * dt
         self.vel.y += 1200.0 * dt
-        if self.pos.y > 518:
-            self.pos.y = 518
+        if self.pos.y > GROUND_Y - 2:
+            self.pos.y = GROUND_Y - 2
             self.vel.y *= -0.4
             self.vel.x *= 0.7
         self.life -= dt
@@ -82,7 +82,7 @@ class ShellCasing:
 class FloatingText:
     def __init__(self, x, y, text, color, font):
         self.pos = pygame.Vector2(x + random.randint(-10, 10), y)
-        self.surf = font.render(text, True, color)  # Rendered once, not per frame
+        self.surf = font.render(text, True, color)
         self.life = 0.48
         self.max_life = 0.48
 

@@ -2,7 +2,8 @@ import json
 import os
 
 
-SAVE_PATH = os.path.join("saves", "highscores.json")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SAVE_PATH = os.path.join(BASE_DIR, "saves", "highscores.json")
 
 
 def load_stats():
@@ -22,7 +23,7 @@ def load_stats():
 def record_run(score, stage_reached, kills, victory=False):
     stats = load_stats()
     stats["best_score"] = max(stats["best_score"], int(score))
-    effective_stage = 3 if victory else int(stage_reached)
+    effective_stage = 4 if victory else int(stage_reached)
     stats["best_stage"] = max(stats["best_stage"], effective_stage)
     stats["total_kills"] += int(kills)
     stats["runs"] += 1

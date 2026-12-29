@@ -1,6 +1,6 @@
 import math
 import pygame
-from settings import WIDTH, HEIGHT, WHITE, RED, ORANGE, YELLOW, MAGENTA, GREEN, CYAN, STEEL_DARK
+from settings import WIDTH, HEIGHT, GROUND_Y, WHITE, RED, ORANGE, YELLOW, MAGENTA, GREEN, CYAN, STEEL_DARK, STEEL_LIGHT
 from systems.lighting import lighting
 
 
@@ -39,8 +39,8 @@ class Bullet:
         sx, sy = int(self.pos.x - cam_x), int(self.pos.y)
         lighting.add_light(sx, sy, 85 if self.is_laser else 65, self.color)
 
-        if 340 < sy < 520:
-            refl_y = 524 + int((520 - sy) * 0.25)
+        if 340 < sy < GROUND_Y:
+            refl_y = GROUND_Y + 4 + int((GROUND_Y - sy) * 0.25)
             lighting.draw_glow(surf, sx, refl_y, 14, self.color)
 
         if self.is_laser:
@@ -65,6 +65,8 @@ class Grenade:
         self.vel = pygame.Vector2(math.cos(angle) * speed, math.sin(angle) * speed - 180.0)
         self.radius = 6
         self.fuse = 1.15
+        self.blast_radius = 135.0
+        self.damage = 8
         self.alive = True
         self.exploded = False
 
@@ -100,6 +102,26 @@ class Grenade:
         lighting.draw_glow(surf, sx, sy, 18, col)
         pygame.draw.circle(surf, STEEL_DARK, (sx, sy), self.radius + 1)
         pygame.draw.circle(surf, col, (sx, sy), self.radius - 1)
+
+
+class Crate:
+    def __init__(self, x, y, drop="H"):
+        self.rect = pygame.Rect(x, y, 36, 36)
+        self.hp = 3
+        self.drop = drop
+        self.hit_flash = 0.0
+        self.alive = True
+
+    def update(self, dt):
+        self.hit_flash = max(0.0, self.hit_flash - dt)
+
+    def draw(self, surf, cam_x):
+        rx, ry = int(self.rect.x - cam_x), int(self.rect.y)
+        col = WHITE if self.hit_flash > 0 else (92, 68, 46)
+        pygame.draw.rect(surf, STEEL_DARK, (rx, ry, self.rect.w, self.rect.h), border_radius=4)
+        pygame.draw.rect(surf, col, (rx + 2, ry + 2, self.rect.w - 4, self.rect.h - 4), border_radius=3)
+        pygame.draw.line(surf, STEEL_LIGHT, (rx + 4, ry + 4), (rx + self.rect.w - 4, ry + self.rect.h - 4), 2)
+        pygame.draw.line(surf, STEEL_LIGHT, (rx + self.rect.w - 4, ry + 4), (rx + 4, ry + self.rect.h - 4), 2)
 
 
 class PowerUp:

@@ -1,0 +1,41 @@
+{
+  "level_width": 3600,
+  "checkpoints": [120, 1750],
+  "platforms": [
+    [0, 520, 3600, 80],
+    [340, 415, 190, 24],
+    [720, 330, 210, 24],
+    [1120, 410, 220, 24],
+    [1540, 325, 200, 24],
+    [1960, 405, 230, 24],
+    [2380, 320, 210, 24],
+    [2760, 410, 190, 24]
+  ],
+  "crates": [
+    {"x": 420, "y": 379, "drop": "H"},
+    {"x": 1620, "y": 289, "drop": "L"},
+    {"x": 2470, "y": 284, "drop": "H"}
+  ],
+  "enemies": [
+    {"x": 580, "y": 468, "kind": "TROOPER"},
+    {"x": 790, "y": 292, "kind": "TURRET"},
+    {"x": 1030, "y": 215, "kind": "DRONE"},
+    {"x": 1220, "y": 372, "kind": "TURRET"},
+    {"x": 1590, "y": 468, "kind": "TROOPER"},
+    {"x": 1820, "y": 205, "kind": "DRONE"},
+    {"x": 2050, "y": 367, "kind": "TURRET"},
+    {"x": 2310, "y": 468, "kind": "TROOPER"},
+    {"x": 2520, "y": 195, "kind": "DRONE"},
+    {"x": 2820, "y": 372, "kind": "TURRET"},
+    {"x": 3180, "y": 270, "kind": "DROPSHIP_BOSS"}
+  ],
+  "powerups": [
+    {"x": 1190, "y": 365, "kind": "M"},
+    {"x": 2030, "y": 360, "kind": "S"}
+  ],
+  "radio": [
+    {"x": 50, "text": "HQ: STAGE 3 — ORBITAL DROP SHIP! Use S+Space to drop through platforms."},
+    {"x": 1750, "text": "HQ: Checkpoint locked. Switch weapons with 1-4 or scroll wheel to manage heat."},
+    {"x": 2750, "text": "HQ: Drop ship incoming! Throw grenades (E / Right-Click) for heavy AoE damage."}
+  ]
+}
